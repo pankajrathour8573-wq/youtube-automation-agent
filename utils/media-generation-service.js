@@ -86,7 +86,10 @@ class MediaGenerationService {
 
     const normalized = provider.normalizeRequest(routingRequest);
     const effectiveSettings = { ...settings, clipDuration: normalized.duration };
-    const plannedScenes = this.buildScenePlan(script, visualAssets, effectiveSettings);\n    // The free LTX 2.3 Studio Space warns that free accounts should make one short clip per day.\n    // Avoid exhausting the user's daily ZeroGPU allowance by submitting a multi-scene batch.\n    const scenes = (provider.id === 'ltx23_studio' ? plannedScenes.slice(0, 1) : plannedScenes)\n      .map(scene => ['ltx_zerogpu', 'ltx23_studio'].includes(provider.id) ? { ...scene, firstFrame: null } : scene);
+    const plannedScenes = this.buildScenePlan(script, visualAssets, effectiveSettings);
+    // The free LTX 2.3 Studio Space warns that free accounts should make one short clip per day.\n    // Avoid exhausting the user's daily ZeroGPU allowance by submitting a multi-scene batch.
+    const scenes = (provider.id === 'ltx23_studio' ? plannedScenes.slice(0, 1) : plannedScenes)
+      .map(scene => ['ltx_zerogpu', 'ltx23_studio'].includes(provider.id) ? { ...scene, firstFrame: null } : scene);
     const clips = [];
     for (const scene of scenes) {
       const outputPath = path.join(outputDir, `${productionId}_${provider.id}_${String(scene.index).padStart(2, '0')}.mp4`);
