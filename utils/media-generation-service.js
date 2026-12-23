@@ -86,7 +86,7 @@ class MediaGenerationService {
 
     const normalized = provider.normalizeRequest(routingRequest);
     const effectiveSettings = { ...settings, clipDuration: normalized.duration };
-    const scenes = this.buildScenePlan(script, visualAssets, effectiveSettings).map(scene => provider.id === 'ltx_zerogpu' ? { ...scene, firstFrame: null } : scene);
+    const scenes = this.buildScenePlan(script, visualAssets, effectiveSettings).map(scene => ['ltx_zerogpu', 'ltx23_studio'].includes(provider.id) ? { ...scene, firstFrame: null } : scene);
     const clips = [];
     for (const scene of scenes) {
       const outputPath = path.join(outputDir, `${productionId}_${provider.id}_${String(scene.index).padStart(2, '0')}.mp4`);
