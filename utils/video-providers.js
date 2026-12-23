@@ -472,7 +472,7 @@ class LTXZeroGPUProvider extends VideoProvider {
         headers: { Accept: 'text/event-stream', ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}) },
         responseType: 'text', timeout: 180000
       });
-      const events = String(response.data || '').split(/\\n\\n/);
+      const events = String(response.data || '').split(/\r?\n\r?\n/);
       const completed = events.find(event => /event: complete/.test(event));
       const failed = events.find(event => /event: error/.test(event));
       if (failed) throw new Error(failed.split('data:')[1]?.trim() || 'LTX generation failed.');
@@ -484,7 +484,7 @@ class LTXZeroGPUProvider extends VideoProvider {
       const url = file?.url || file?.path || (typeof file === 'string' ? file : null);
       if (!url) throw new Error('LTX completed without returning an MP4 URL.');
       task.status = 'succeeded';
-      task.outputUrl = url.startsWith('http') ? url : `${base}/${url.replace(/^\\//, '')}`;
+      task.outputUrl = url.startsWith('http') ? url : `${base}/${url.replace(/^\//, '')}`;
       this.jobs.set(id, task);
       return { externalTaskId: id, status: task.status, outputUrl: task.outputUrl, error: null };
     } catch (error) {
