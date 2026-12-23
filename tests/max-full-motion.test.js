@@ -50,6 +50,19 @@ test('MAX strict full-motion mode blocks a partial generated-video timeline', as
   assert.equal(generator.lastVideoResult.mode, 'blocked');
 });
 
+
+test('MAX strict full-motion mode rejects even a short uncovered tail', async () => {
+  const generator = makeGenerator([{ index: 0, duration: 9.9, path: '/tmp/clip.mp4', provider: 'fixture-provider' }]);
+  await assert.rejects(
+    generator.generateVideo({ title: 'Test', hook: { text: 'Opening' } }, [], null, '/tmp/max-short-tail.mp4', {
+      productionId: 'max-short-tail',
+      estimatedDuration: '0:10'
+    }),
+    /cover only 9\.9s/i
+  );
+  assert.equal(generator.lastVideoResult.mode, 'blocked');
+});
+
 test('MAX strict full-motion mode accepts a complete generated-video timeline', async () => {
   const generator = makeGenerator([{ index: 0, duration: 10, path: '/tmp/clip.mp4', provider: 'fixture-provider', model: 'fixture-model' }]);
   const output = await generator.generateVideo(
