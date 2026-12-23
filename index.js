@@ -313,7 +313,15 @@ class YouTubeAutomationAgent {
         startGenerationJob: input => this.runInWorkspace(entry.id, () => this.startGenerationJob(input)),
         resumeGenerationJob: (jobId, opts) => this.runInWorkspace(entry.id, () => this.resumeGenerationJob(jobId, opts)),
         waitForGenerationJob: jobId => this.runInWorkspace(entry.id, () => this.waitForGenerationJob(jobId)),
-        notify: notification => ctx.operator.notify(notification)
+        notify: notification => ctx.operator.notify(notification),
+        readiness: { assertReady: action => {
+          if (!ctx.readiness) {
+            const error = new Error('Production readiness service is not initialized');
+            error.status = 503;
+            throw error;
+          }
+          return ctx.readiness.assertReady(action);
+        } }
       });
       ctx.activation = new ActivationMetrics(ctx.db);
       ctx.telemetry = new AnonymousTelemetry(ctx.db, this.logger);
