@@ -209,6 +209,7 @@ class MediaGenerationService {
     return {
       outputUrl: remote.outputUrl || null,
       taskType: remote.taskType || null,
+      apiName: remote.apiName || null,
       model: remote.model || null
     };
   }
