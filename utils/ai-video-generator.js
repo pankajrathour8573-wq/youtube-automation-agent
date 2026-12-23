@@ -79,6 +79,10 @@ class AIVideoGenerator {
     this.getMediaDuration = options.getMediaDuration || getMediaDuration;
     this.lastVideoResult = null;
     this.lastNarrationResult = null;
+    // MAX can require genuinely generated moving footage instead of silently
+    // accepting a still-image slideshow as a finished cinematic film.
+    this.requireFullMotionVideo = options.requireFullMotionVideo ??
+      String(process.env.MAX_REQUIRE_FULL_MOTION_VIDEO || 'false').toLowerCase() === 'true';
     
     // Initialize AI services with graceful fallback
     const openaiKey = resolvedCredentials.openai?.apiKey || process.env.OPENAI_API_KEY;
@@ -652,7 +656,15 @@ class AIVideoGenerator {
           visualAssets,
           outputDir: path.dirname(outputPath)
         });
+        if (this.requireFullMotionVideo && !generated.clips.length) {
+          throw new Error('MAX full-motion mode is enabled, but no generated video clips are available. Configure a working video provider and sufficient generated-seconds allowance; slideshow fallback is blocked.');
+        }
         if (generated.clips.length) {
+          const requiredDuration = this.parseDurationSeconds(options.estimatedDuration || this.calculateScriptDuration(script));
+          const generatedDuration = generated.clips.reduce((total, clip) => total + Number(clip.duration || 0), 0);
+          if (this.requireFullMotionVideo && generatedDuration + 0.25 < requiredDuration) {
+            throw new Error(`MAX full-motion mode requires moving footage for the full ${requiredDuration.toFixed(1)}s timeline; provider clips cover only ${generatedDuration.toFixed(1)}s. Increase the explicitly approved generated-seconds allowance or shorten the production.`);
+          }
           const produced = await this.generateHybridVideo(
             generated.clips,
             visualAssets,
@@ -746,6 +758,15 @@ class AIVideoGenerator {
       };
       return produced;
     } catch (error) {
+      if (this.requireFullMotionVideo) {
+        this.lastVideoResult = {
+          requestedProvider: this.lastVideoResult?.requestedProvider || 'configured-provider',
+          actualProvider: 'unavailable', model: null, mode: 'blocked',
+          generatedSeconds: 0, fallbackReason: error.message, tasks: [], scenes: []
+        };
+        this.logger.error(`MAX full-motion requirement blocked production instead of silently substituting a slideshow: ${error.message}`, error);
+        throw error;
+      }
       // The Logger's console line only shows the message string, so put the real
       // reason inline. Previously the stack alone went to the file transport and
       // the console printed "Video generation failed:" with no detail.
@@ -800,7 +821,7 @@ class AIVideoGenerator {
       else args.push('-stream_loop', '-1', '-t', duration, '-i', segment.path);
     }
     const filters = segments.map((segment, index) =>
-      `[${index}:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:black,fps=30,format=yuv420p,trim=duration=${Number(segment.duration).toFixed(2)},setpts=PTS-STARTPTS[v${index}]`
+      `[${index}:v]scale=1920:1080:force_original_aspect_ratio=decrease,pad=1920:1080:(ow-iw)/2:(oh-ih)/2:black,fps=24,format=yuv420p,trim=duration=${Number(segment.duration).toFixed(2)},setpts=PTS-STARTPTS[v${index}]`
     );
     filters.push(`${segments.map((_, index) => `[v${index}]`).join('')}concat=n=${segments.length}:v=1:a=0[vout]`);
     args.push('-filter_complex', filters.join(';'), '-map', '[vout]', '-c:v', 'libx264', '-pix_fmt', 'yuv420p', outputPath);
