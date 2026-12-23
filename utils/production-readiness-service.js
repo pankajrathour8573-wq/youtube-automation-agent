@@ -190,11 +190,17 @@ class ProductionReadinessService {
     const configured = requested === 'auto' ? service.registry.select('auto', settings.order) : service.registry.get(requested);
     if (!configured || !configured.isAvailable()) {
       if (requested === 'slideshow') {
+        if (String(process.env.MAX_REQUIRE_FULL_MOTION_VIDEO || 'false').toLowerCase() === 'true') {
+          throw new Error('MAX requires genuine generated motion footage, but the selected provider is slideshow. Configure a compatible video provider; slideshow output cannot pass MAX readiness.');
+        }
         return { message: 'Local slideshow video generation is selected; no paid AI video provider is required.', details: { provider: 'slideshow' } };
       }
       throw new Error(`${requested} is selected but its credentials are not configured`);
     }
     if (configured.id === 'slideshow') {
+      if (String(process.env.MAX_REQUIRE_FULL_MOTION_VIDEO || 'false').toLowerCase() === 'true') {
+        throw new Error('MAX requires genuine generated motion footage, but provider selection resolved to slideshow. Configure a compatible video provider; slideshow output cannot pass MAX readiness.');
+      }
       return { message: 'Local slideshow video generation is selected; no paid AI video provider is required.', details: { provider: 'slideshow' } };
     }
     if (!includePaidVideo) {
