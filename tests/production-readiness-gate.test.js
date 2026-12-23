@@ -102,3 +102,13 @@ test('MAX strict mode rejects slideshow as a substitute for generated video', as
     else process.env.MAX_REQUIRE_FULL_MOTION_VIDEO = previous;
   }
 });
+
+test('incomplete readiness records fail closed instead of crashing', async () => {
+  const service = serviceWith({
+    status: 'passed',
+    completed_at: NOW.toISOString()
+  });
+  const summary = await service.getSummary();
+  assert.deepEqual(summary.blockingFailures, []);
+  await assert.doesNotReject(service.assertReady('Autonomous production'));
+});
