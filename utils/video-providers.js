@@ -421,7 +421,7 @@ class LTXZeroGPUProvider extends VideoProvider {
       model: options.model || process.env.LTX_MODEL || 'Lightricks/ltx-video-distilled',
       capabilities: {
         minDuration: 0.3, maxDuration: 8.5, defaultResolution: '704x512',
-        maxPromptLength: 4000, text: true, firstFrame: true,
+        maxPromptLength: 4000, text: true, firstFrame: false,
         referenceImages: 0, nativeAudio: false, local: false
       }
     });
@@ -435,56 +435,67 @@ class LTXZeroGPUProvider extends VideoProvider {
     return String(process.env.LTX_ENABLED || 'true').toLowerCase() !== 'false' && Boolean(this.space);
   }
 
-  async getClient() {
-    if (!this.clientPromise) {
-      this.clientPromise = (async () => {
-        const { Client } = await import('@gradio/client');
-        return Client.connect(this.space, this.token ? { hf_token: this.token } : {});
-      })();
-    }
-    return this.clientPromise;
-  }
-
   async createTask(input) {
     const request = this.normalizeRequest(input);
-    if ((request.referenceImages || []).length) {
-      throw new Error('LTX ZeroGPU provider does not support multiple reference images.');
+    if (request.firstFrame || (request.referenceImages || []).length) {
+      throw new Error('LTX ZeroGPU route currently supports text-to-video only.');
     }
-    const client = await this.getClient();
-    const width = request.aspectRatio === '9:16' ? 512 : 704;
-    const height = request.aspectRatio === '9:16' ? 704 : 512;
+    const base = `https://${this.space}.hf.space`;
+    const width = request.aspectRatio === '9:16' ? 432 : 768;
+    const height = request.aspectRatio === '9:16' ? 768 : 432;
     const duration = clamp(request.duration || 2, 0.3, 8.5);
-    const { handle_file } = await import('@gradio/client');
-    const image = request.firstFrame ? handle_file(request.firstFrame) : null;
-    const args = [
-      request.prompt,
-      'worst quality, inconsistent motion, blurry, jittery, distorted',
-      image, null, height, width, image ? 'image-to-video' : 'text-to-video', duration, 9,
-      Number.isInteger(request.seed) ? request.seed : 42,
-      request.seed === undefined, 3.0, true
-    ];
-    const job = client.submit(image ? '/image_to_video' : '/text_to_video', args);
-    const id = `ltx-${Date.now()}-${crypto.randomBytes(5).toString('hex')}`;
-    const state = { status: 'queued', outputUrl: null, error: null, result: null };
-    this.jobs.set(id, state);
-    Promise.resolve(job.result()).then(result => {
-      const file = Array.isArray(result) ? result[0] : result?.data?.[0] || result?.video || result;
-      const url = file?.url || file?.path || (typeof file === 'string' ? file : null);
-      if (!url) throw new Error('LTX completed but returned no video file.');
-      state.result = result;
-      state.outputUrl = url;
-      state.status = 'succeeded';
-    }).catch(error => {
-      state.status = 'failed';
-      state.error = safeModelError(error);
+    const body = {
+      data: [
+        request.prompt,
+        'worst quality, inconsistent motion, blurry, jittery, distorted',
+        null, null, height, width, 'text-to-video', duration, 9,
+        Number.isInteger(request.seed) ? request.seed : 42,
+        request.seed === undefined, 3.0, true
+      ]
+    };
+    const response = await axios.post(`${base}/gradio_api/call/text_to_video`, body, {
+      headers: { 'Content-Type': 'application/json', ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}) },
+      timeout: 30000
     });
-    return { externalTaskId: id, status: 'queued', outputUrl: null, error: null };
+    const eventId = response.data?.event_id;
+    if (!eventId) throw new Error('LTX Space did not return a queue event ID.');
+    this.jobs.set(eventId, { status: 'queued', outputUrl: null, error: null });
+    return { externalTaskId: eventId, status: 'queued', outputUrl: null, error: null };
   }
 
   async getTask(id) {
-    const task = this.jobs.get(id);
-    if (!task) return { externalTaskId: id, status: 'failed', outputUrl: null, error: 'LTX task was not found in this server session.' };
-    return { externalTaskId: id, status: task.status, outputUrl: task.outputUrl, error: task.error };
+    const task = this.jobs.get(id) || { status: 'queued', outputUrl: null, error: null };
+    if (task.status === 'succeeded' || task.status === 'failed') return { externalTaskId: id, ...task };
+    try {
+      const base = `https://${this.space}.hf.space`;
+      const response = await axios.get(`${base}/gradio_api/call/text_to_video/${encodeURIComponent(id)}`, {
+        headers: { Accept: 'text/event-stream', ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}) },
+        responseType: 'text', timeout: 180000
+      });
+      const events = String(response.data || '').split(/\\n\\n/);
+      const completed = events.find(event => /event: complete/.test(event));
+      const failed = events.find(event => /event: error/.test(event));
+      if (failed) throw new Error(failed.split('data:')[1]?.trim() || 'LTX generation failed.');
+      if (!completed) return { externalTaskId: id, status: 'running', outputUrl: null, error: null };
+      const payloadText = completed.split('data:').slice(1).join('data:').trim();
+      const payload = JSON.parse(payloadText);
+      const values = payload?.data || payload;
+      const file = Array.isArray(values) ? values[0] : values?.video || values;
+      const url = file?.url || file?.path || (typeof file === 'string' ? file : null);
+      if (!url) throw new Error('LTX completed without returning an MP4 URL.');
+      task.status = 'succeeded';
+      task.outputUrl = url.startsWith('http') ? url : `${base}/${url.replace(/^\\//, '')}`;
+      this.jobs.set(id, task);
+      return { externalTaskId: id, status: task.status, outputUrl: task.outputUrl, error: null };
+    } catch (error) {
+      if (error?.response?.status === 404 || error?.code === 'ECONNABORTED') {
+        return { externalTaskId: id, status: 'running', outputUrl: null, error: null };
+      }
+      task.status = 'failed';
+      task.error = safeModelError(error);
+      this.jobs.set(id, task);
+      return { externalTaskId: id, status: 'failed', outputUrl: null, error: task.error };
+    }
   }
 
   async downloadResult(task, outputPath) {
