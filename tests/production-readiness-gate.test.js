@@ -59,3 +59,27 @@ test('fresh readiness with all blocking checks passed permits autonomous product
   assert.equal(result.status, 'warning');
   assert.equal(result.stale, false);
 });
+
+test('autonomous production is blocked when readiness timestamp is invalid', async () => {
+  const service = serviceWith({
+    status: 'passed',
+    completed_at: 'not-a-date',
+    checks: []
+  });
+  await assert.rejects(
+    service.assertReady('Autonomous production'),
+    error => error.status === 409 && /older than 24 hours/i.test(error.message)
+  );
+});
+
+test('failed readiness summary remains blocking even when check details are missing', async () => {
+  const service = serviceWith({
+    status: 'failed',
+    completed_at: NOW.toISOString(),
+    checks: []
+  });
+  await assert.rejects(
+    service.assertReady('Autonomous production'),
+    error => error.status === 409 && /failed readiness checks/i.test(error.message)
+  );
+});
