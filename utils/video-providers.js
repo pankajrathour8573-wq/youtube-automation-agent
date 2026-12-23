@@ -644,7 +644,8 @@ class VideoProviderRegistry {
       ['google_omni', injected.google_omni || new GoogleOmniProvider(credentials, options.google_omni)],
       ['kling', injected.kling || new KlingProvider(credentials, options.kling)],
       ['wan', injected.wan || new WanProvider(credentials, options.wan)],
-      ['ltx23_studio', injected.ltx23_studio || new LTX23StudioProvider(credentials, options.ltx23_studio)],\n      ['ltx_zerogpu', injected.ltx_zerogpu || new LTXZeroGPUProvider(credentials, options.ltx_zerogpu)],
+      ['ltx23_studio', injected.ltx23_studio || new LTX23StudioProvider(credentials, options.ltx23_studio)],
+      ['ltx_zerogpu', injected.ltx_zerogpu || new LTXZeroGPUProvider(credentials, options.ltx_zerogpu)],
       ['slideshow', injected.slideshow || new SlideshowProvider()]
     ]);
   }
