@@ -4,7 +4,7 @@ const path = require('path');
 const axios = require('axios');
 const Replicate = require('replicate');
 
-const DEFAULT_PROVIDER_ORDER = ['seedance', 'minimax_h3', 'google_omni', 'kling', 'wan', 'slideshow'];
+const DEFAULT_PROVIDER_ORDER = ['ltx23_studio', 'seedance', 'minimax_h3', 'google_omni', 'kling', 'wan', 'slideshow'];
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, Number(value)));
 
@@ -507,6 +507,127 @@ class LTXZeroGPUProvider extends VideoProvider {
   }
 }
 
+
+class LTX23StudioProvider extends VideoProvider {
+  constructor(credentials = {}, options = {}) {
+    const creds = normalizeCredentials(credentials);
+    super('ltx23_studio', {
+      model: 'LTX 2.3 Studio (Hugging Face ZeroGPU)',
+      capabilities: {
+        minDuration: 1, maxDuration: 30, defaultResolution: '576p',
+        maxPromptLength: 4000, text: true, firstFrame: false,
+        referenceImages: 0, nativeAudio: false, local: false
+      }
+    });
+    this.baseUrl = (options.baseUrl || process.env.LTX23_STUDIO_URL || 'https://techfreakworm-ltx2-3-studio.hf.space').replace(/\\/$/, '');
+    this.token = options.token || creds.huggingface?.token || creds.huggingface?.apiKey ||
+      process.env.HF_TOKEN || process.env.HUGGINGFACE_TOKEN || null;
+    this.http = options.http || axios;
+    this.jobs = new Map();
+    this.apiInfoPromise = null;
+  }
+
+  isAvailable() { return Boolean(this.token) && String(process.env.LTX23_STUDIO_ENABLED || 'true').toLowerCase() !== 'false'; }
+
+  async apiInfo() {
+    if (!this.apiInfoPromise) {
+      this.apiInfoPromise = this.http.get(`${this.baseUrl}/gradio_api/info`, {
+        headers: { Authorization: `Bearer ${this.token}` }, timeout: 30000
+      }).then(response => response.data).catch(error => {
+        this.apiInfoPromise = null;
+        throw new Error(`Unable to read LTX 2.3 Studio API schema: ${safeModelError(error)}`);
+      });
+    }
+    return this.apiInfoPromise;
+  }
+
+  async createTask(input) {
+    if (!this.isAvailable()) throw new Error('LTX 2.3 Studio needs HF_TOKEN in the server environment.');
+    if (input.firstFrame || (input.referenceImages || []).length) {
+      throw new Error('LTX 2.3 Studio integration currently supports Text-to-Video only.');
+    }
+    const request = this.normalizeRequest(input);
+    const info = await this.apiInfo();
+    const endpoints = info.named_endpoints || {};
+    const match = Object.entries(endpoints).find(([name, endpoint]) => {
+      const key = `${name} ${endpoint?.parameters?.map(p => p.parameter_name || '').join(' ')}`.toLowerCase();
+      return key.includes('prompt') && (key.includes('seconds') || key.includes('length'));
+    });
+    if (!match) throw new Error('LTX 2.3 Studio Text-to-Video endpoint was not found in its live Gradio API schema.');
+    const [apiName, endpoint] = match;
+    const params = endpoint.parameters || [];
+    const data = params.map(parameter => {
+      const key = String(parameter.parameter_name || '').toLowerCase();
+      if (key.includes('prompt') && !key.includes('negative')) return request.prompt;
+      if (key.includes('negative')) return 'blurry, flicker, jitter, deformed, low quality';
+      if (key.includes('preset')) return 'Fast';
+      if (key === 'width' || key.includes('width')) return request.aspectRatio === '9:16' ? 432 : 768;
+      if (key === 'height' || key.includes('height')) return request.aspectRatio === '9:16' ? 768 : 432;
+      if (key.includes('seconds') || key.includes('length')) return clamp(request.duration || 3, 1, 6);
+      if (key === 'fps' || key.includes('frame rate')) return 24;
+      if (key.includes('seed')) return Number.isInteger(request.seed) ? request.seed : 42;
+      if (key.includes('randomize')) return request.seed === undefined;
+      const defaultValue = parameter.parameter_type?.default;
+      return defaultValue === undefined ? null : defaultValue;
+    });
+    const response = await this.http.post(`${this.baseUrl}/gradio_api/call${apiName}`, { data }, {
+      headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
+      timeout: 30000
+    });
+    const eventId = response.data?.event_id;
+    if (!eventId) throw new Error('LTX 2.3 Studio did not return a Gradio queue event ID.');
+    this.jobs.set(eventId, { status: 'queued', outputUrl: null, error: null, apiName });
+    return { externalTaskId: eventId, status: 'queued', outputUrl: null, error: null, apiName };
+  }
+
+  async getTask(id, context = {}) {
+    const task = this.jobs.get(id) || { status: 'queued', outputUrl: null, error: null, apiName: context.apiName };
+    if (task.status === 'succeeded' || task.status === 'failed') return { externalTaskId: id, ...task };
+    if (!task.apiName) throw new Error('LTX Studio job metadata is missing; submit the generation request again.');
+    try {
+      const response = await this.http.get(`${this.baseUrl}/gradio_api/call${task.apiName}/${encodeURIComponent(id)}`, {
+        headers: { Authorization: `Bearer ${this.token}`, Accept: 'text/event-stream' },
+        responseType: 'text', timeout: 180000
+      });
+      const events = String(response.data || '').split(/\\r?\\n\\r?\\n/);
+      const completed = events.find(event => /event: complete/.test(event));
+      const failed = events.find(event => /event: error/.test(event));
+      if (failed) throw new Error(failed.split('data:').slice(1).join('data:').trim() || 'LTX Studio generation failed.');
+      if (!completed) return { externalTaskId: id, status: 'running', outputUrl: null, error: null, apiName: task.apiName };
+      const payloadText = completed.split('data:').slice(1).join('data:').trim();
+      const payload = JSON.parse(payloadText);
+      const outputs = Array.isArray(payload) ? payload : (payload?.data || []);
+      const file = [...outputs].reverse().find(value => value && (typeof value === 'string' || value.url || value.path || value.video));
+      const item = file?.video || file;
+      const filePath = typeof item === 'string' ? item : item?.url || item?.path;
+      if (!filePath) throw new Error('LTX Studio completed without returning an MP4 file.');
+      task.status = 'succeeded';
+      task.outputUrl = /^https?:\\/\\//i.test(filePath) ? filePath :
+        `${this.baseUrl}/gradio_api/file=${encodeURIComponent(String(filePath).replace(/^\\//, ''))}`;
+      this.jobs.set(id, task);
+      return { externalTaskId: id, status: 'succeeded', outputUrl: task.outputUrl, error: null, apiName: task.apiName };
+    } catch (error) {
+      if (error?.response?.status === 404 || error?.code === 'ECONNABORTED') {
+        return { externalTaskId: id, status: 'running', outputUrl: null, error: null, apiName: task.apiName };
+      }
+      task.status = 'failed';
+      task.error = safeModelError(error);
+      this.jobs.set(id, task);
+      return { externalTaskId: id, status: 'failed', outputUrl: null, error: task.error, apiName: task.apiName };
+    }
+  }
+
+  async downloadResult(task, outputPath) {
+    if (!task.outputUrl) throw new Error('LTX Studio completed without a downloadable MP4.');
+    const response = await this.http.get(task.outputUrl, {
+      headers: { Authorization: `Bearer ${this.token}` }, responseType: 'arraybuffer', timeout: 180000
+    });
+    await fs.mkdir(path.dirname(outputPath), { recursive: true });
+    await fs.writeFile(outputPath, Buffer.from(response.data));
+    return outputPath;
+  }
+}
+
 class SlideshowProvider extends VideoProvider {
   constructor() {
     super('slideshow', { model: 'local-ffmpeg', capabilities: { local: true, text: true, maxDuration: Infinity } });
@@ -523,7 +644,7 @@ class VideoProviderRegistry {
       ['google_omni', injected.google_omni || new GoogleOmniProvider(credentials, options.google_omni)],
       ['kling', injected.kling || new KlingProvider(credentials, options.kling)],
       ['wan', injected.wan || new WanProvider(credentials, options.wan)],
-      ['ltx_zerogpu', injected.ltx_zerogpu || new LTXZeroGPUProvider(credentials, options.ltx_zerogpu)],
+      ['ltx23_studio', injected.ltx23_studio || new LTX23StudioProvider(credentials, options.ltx23_studio)],\n      ['ltx_zerogpu', injected.ltx_zerogpu || new LTXZeroGPUProvider(credentials, options.ltx_zerogpu)],
       ['slideshow', injected.slideshow || new SlideshowProvider()]
     ]);
   }
