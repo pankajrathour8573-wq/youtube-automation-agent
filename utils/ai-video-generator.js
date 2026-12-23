@@ -662,7 +662,8 @@ class AIVideoGenerator {
         if (generated.clips.length) {
           const requiredDuration = this.parseDurationSeconds(options.estimatedDuration || this.calculateScriptDuration(script));
           const generatedDuration = generated.clips.reduce((total, clip) => total + Number(clip.duration || 0), 0);
-          if (this.requireFullMotionVideo && generatedDuration + 0.25 < requiredDuration) {
+          // Strict mode must not hide even a small uncovered tail with a still image.
+          if (this.requireFullMotionVideo && generatedDuration + 0.01 < requiredDuration) {
             throw new Error(`MAX full-motion mode requires moving footage for the full ${requiredDuration.toFixed(1)}s timeline; provider clips cover only ${generatedDuration.toFixed(1)}s. Increase the explicitly approved generated-seconds allowance or shorten the production.`);
           }
           const produced = await this.generateHybridVideo(
@@ -670,7 +671,8 @@ class AIVideoGenerator {
             visualAssets,
             audioPath,
             outputPath,
-            options.estimatedDuration || this.calculateScriptDuration(script)
+            options.estimatedDuration || this.calculateScriptDuration(script),
+            { ...options, requireFullMotionVideo: this.requireFullMotionVideo }
           );
           this.lastVideoResult = {
             requestedProvider: generated.requestedProvider,
@@ -802,7 +804,10 @@ class AIVideoGenerator {
     const segments = clips.map(clip => ({ type: 'video', path: clip.path, duration: clip.duration }));
     const generatedDuration = segments.reduce((sum, item) => sum + item.duration, 0);
     const remaining = Math.max(0, this.parseDurationSeconds(totalDuration) - generatedDuration);
-    if (remaining && validImages.length) {
+    if (options.requireFullMotionVideo && remaining > 0.01) {
+      throw new Error(`MAX full-motion mode cannot fill the remaining ${remaining.toFixed(2)}s with still images.`);
+    }
+    if (remaining && validImages.length && !options.requireFullMotionVideo) {
       const perImage = Math.max(2, remaining / validImages.length);
       for (const imagePath of validImages) segments.push({ type: 'image', path: imagePath, duration: perImage });
     }
