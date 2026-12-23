@@ -112,3 +112,14 @@ test('incomplete readiness records fail closed instead of crashing', async () =>
   assert.deepEqual(summary.blockingFailures, []);
   await assert.doesNotReject(service.assertReady('Autonomous production'));
 });
+
+test('missing YouTube OAuth is a warning, not a blocker for manual-upload workflow', async () => {
+  const service = serviceWith({
+    status: 'warning',
+    completed_at: NOW.toISOString(),
+    checks: [{ id: 'youtube_access', blocking: false, status: 'failed' }]
+  });
+  const result = await service.assertReady('Manual-upload production');
+  assert.equal(result.status, 'warning');
+  assert.deepEqual(result.blockingFailures, []);
+});
