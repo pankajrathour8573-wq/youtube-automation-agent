@@ -620,7 +620,7 @@ class LTX23StudioProvider extends VideoProvider {
   async downloadResult(task, outputPath) {
     if (!task.outputUrl) throw new Error('LTX Studio completed without a downloadable MP4.');
     const response = await this.http.get(task.outputUrl, {
-      headers: { Authorization: `Bearer ${this.token}` }, responseType: 'arraybuffer', timeout: 180000
+      headers: new URL(task.outputUrl).origin === new URL(this.baseUrl).origin ? { Authorization: `Bearer ${this.token}` } : {}, responseType: 'arraybuffer', timeout: 180000
     });
     await fs.mkdir(path.dirname(outputPath), { recursive: true });
     await fs.writeFile(outputPath, Buffer.from(response.data));
