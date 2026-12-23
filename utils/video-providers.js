@@ -440,7 +440,7 @@ class LTXZeroGPUProvider extends VideoProvider {
     if (request.firstFrame || (request.referenceImages || []).length) {
       throw new Error('LTX ZeroGPU route currently supports text-to-video only.');
     }
-    const base = `https://${this.space}.hf.space`;
+    const base = `https://${this.space.replace('/', '-').toLowerCase()}.hf.space`;
     const width = request.aspectRatio === '9:16' ? 432 : 768;
     const height = request.aspectRatio === '9:16' ? 768 : 432;
     const duration = clamp(request.duration || 2, 0.3, 8.5);
@@ -467,7 +467,7 @@ class LTXZeroGPUProvider extends VideoProvider {
     const task = this.jobs.get(id) || { status: 'queued', outputUrl: null, error: null };
     if (task.status === 'succeeded' || task.status === 'failed') return { externalTaskId: id, ...task };
     try {
-      const base = `https://${this.space}.hf.space`;
+      const base = `https://${this.space.replace('/', '-').toLowerCase()}.hf.space`;
       const response = await axios.get(`${base}/gradio_api/call/text_to_video/${encodeURIComponent(id)}`, {
         headers: { Accept: 'text/event-stream', ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}) },
         responseType: 'text', timeout: 180000
