@@ -72,6 +72,8 @@ For generated clips, choose a provider in **Channel setup** and set the paid-sec
 
 Long-form productions use hybrid assembly: the agent generates bounded provider clips for the hook and important sections, fills the remaining timeline locally, mixes the existing narration, and keeps the generated caption file alongside the production. As soon as a provider returns its task ID, the agent persists it before polling, so interrupted jobs can resume that known task instead of submitting it again. If a provider fails, the production falls back to the local slideshow.
 
+For MAX's strict cinematic mode, set `MAX_REQUIRE_FULL_MOTION_VIDEO=true`. This blocks slideshow/simulation fallback and blocks a render when real provider-generated clips do not cover the complete requested timeline. It does not make video generation free: a compatible provider and a separately approved generation budget are still required. The local timeline renderer outputs 1920×1080 at 24 fps; this output profile does not guarantee that every provider's source footage or every deployment will meet the target until the exported MP4 is probed and decoded.
+
 ## Scene Repair Studio and narration
 
 Every production keeps a durable scene manifest with its narration, visual prompt, timing, provider/task identity, asset origin, rights state, evidence links, and revision history. Open **Scenes** inside Review Studio to edit a scene, change its order, lock a scene that already works, upload a licensed replacement asset, or regenerate only that scene.
