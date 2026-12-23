@@ -96,6 +96,8 @@ The first line shows the [app’s default model and planned duration](../utils/v
 | [Alibaba Cloud](https://www.alibabacloud.com/help/en/model-studio/wan3-video-generation-guide) | `wan3.0-video` · 2–30 s<br>`wan` · `DASHSCOPE_API_KEY` · `WAN_VIDEO_MODEL` |
 | [Kuaishou](https://kling.ai/document-api/api/video/4-0/text-to-video) | `kling-v4-0` · 3–30 s (legacy adapter)<br>`kling` · `KLING_ACCESS_KEY`, `KLING_SECRET_KEY` · `KLING_VIDEO_MODEL` |
 
+**Legacy Hugging Face LTX adapter (disabled).** The retired `ltx_zerogpu` adapter targets `Lightricks/ltx-video-distilled`; it is not LTX 2.3 Studio and is excluded from automatic provider routing. Do not enable it for new builds. The separate `techfreakworm/LTX2.3-Studio` Gradio Space is the intended LTX 2.3 target and requires its own authenticated Gradio integration; it is not wired into this provider registry yet.
+
 ### Before requesting a paid clip
 
 - **MiniMax H3** accepts [`480P`, `768P` or `2K`](https://platform.minimax.io/docs/api-reference/video-generation-v2-create). Set `VIDEO_RESOLUTION=768P` for H3 because the app otherwise passes `720p`.
