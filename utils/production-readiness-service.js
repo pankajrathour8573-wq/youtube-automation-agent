@@ -31,10 +31,11 @@ class ProductionReadinessService {
         message: 'Run the verified readiness check before relying on autonomous production.'
       };
     }
-    const age = this.now().getTime() - new Date(latest.completed_at || latest.created_at).getTime();
+    const completedAt = new Date(latest.completed_at || latest.created_at).getTime();
+    const age = this.now().getTime() - completedAt;
     return {
       ...latest,
-      stale: age > STALE_AFTER_MS,
+      stale: !Number.isFinite(completedAt) || age > STALE_AFTER_MS,
       blockingFailures: latest.checks.filter(check => check.blocking && check.status === 'failed').map(check => check.id)
     };
   }
@@ -47,6 +48,8 @@ class ProductionReadinessService {
     if (summary.stale) blockers.push('run the readiness check again because the last result is older than 24 hours');
     if (summary.blockingFailures?.length) {
       blockers.push(`fix ${summary.blockingFailures.join(', ')} and run the check again`);
+    } else if (summary.status === 'failed') {
+      blockers.push('resolve the failed readiness checks and run the check again');
     }
 
     if (blockers.length) {
