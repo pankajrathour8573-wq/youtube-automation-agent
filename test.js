@@ -1004,19 +1004,16 @@ class SystemTest {
       }
     });
     const failed = await failingService.run();
-    if (failed.status !== 'failed' || failed.blockingFailures[0] !== 'youtube_access') {
-      throw new Error('A blocking readiness probe did not fail closed');
+    if (failed.status !== 'warning' || failed.blockingFailures.length !== 0) {
+      throw new Error('A failed optional YouTube OAuth probe should be reported as a warning for manual-upload workflows');
     }
     if (failed.checks.find(check => check.id === 'youtube_access').message.includes('sk-secret-value')) {
       throw new Error('Readiness diagnostics did not redact a provider-shaped secret');
     }
-    let blocked = false;
-    try {
-      await failingService.assertReady('Test publishing');
-    } catch (error) {
-      blocked = error.status === 409;
+    const warningSummary = await failingService.assertReady('Manual-upload production');
+    if (warningSummary.status !== 'warning') {
+      throw new Error('Manual-upload production should remain available when only YouTube OAuth is missing');
     }
-    if (!blocked) throw new Error('Failed readiness did not block protected automation');
 
     const tags = normalizeTags(['#Automation', 'automation', 'bad"tag', 'x'.repeat(140)]);
     const metadata = validateYouTubeMetadata({
