@@ -39,3 +39,6 @@ jobs:
 
       - name: Test
         run: npm test
+
+      - name: Build production Docker image
+        run: docker build --tag max-production-check .
