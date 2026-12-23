@@ -41,7 +41,8 @@
     "replicate": "^1.4.0",
     "sharp": "^0.34.5",
     "sqlite3": "^5.1.6",
-    "winston": "^3.11.0"
+    "winston": "^3.11.0",
+    "@gradio/client": "^1.17.1"
   },
   "optionalDependencies": {
     "ffmpeg-static": "^5.2.0"
