@@ -90,6 +90,7 @@ The first line shows the [app’s default model and planned duration](../utils/v
 
 | Provider | Model, planned length and settings |
 | --- | --- |
+| LTX 2.3 Studio (Hugging Face ZeroGPU) | `LTX 2.3 Studio (Hugging Face ZeroGPU)` · 1–6 s (free-first)<br>`ltx23_studio` · `HF_TOKEN` · `LTX23_STUDIO_URL` |
 | [ByteDance on Replicate](https://replicate.com/bytedance/seedance-2.5) | `bytedance/seedance-2.5` · 4–30 s<br>`seedance` · `REPLICATE_API_TOKEN` · `SEEDANCE_MODEL` |
 | [MiniMax](https://platform.minimax.io/docs/api-reference/video-generation-v2-create) | `MiniMax-H3` · 4–15 s<br>`minimax_h3` · `MINIMAX_API_KEY` · `MINIMAX_VIDEO_MODEL` |
 | [Google](https://ai.google.dev/gemini-api/docs/omni) | `gemini-omni-1.2-flash` · 3–15 s<br>`google_omni` · `GEMINI_API_KEY` · `GEMINI_VIDEO_MODEL` |
