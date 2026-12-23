@@ -41,8 +41,16 @@ class ProductionReadinessService {
 
   async assertReady(action) {
     const summary = await this.getSummary();
-    if (summary.status === 'failed') {
-      const error = new Error(`${action} is blocked by the production readiness gate. Fix ${summary.blockingFailures.join(', ')} and run the check again.`);
+    const blockers = [];
+
+    if (summary.status === 'unverified') blockers.push('run a production readiness check');
+    if (summary.stale) blockers.push('run the readiness check again because the last result is older than 24 hours');
+    if (summary.blockingFailures?.length) {
+      blockers.push(`fix ${summary.blockingFailures.join(', ')} and run the check again`);
+    }
+
+    if (blockers.length) {
+      const error = new Error(`${action} is blocked by the production readiness gate: ${blockers.join('; ')}.`);
       error.status = 409;
       error.readiness = summary;
       throw error;
