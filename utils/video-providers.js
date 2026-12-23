@@ -519,7 +519,7 @@ class LTX23StudioProvider extends VideoProvider {
         referenceImages: 0, nativeAudio: false, local: false
       }
     });
-    this.baseUrl = (options.baseUrl || process.env.LTX23_STUDIO_URL || 'https://techfreakworm-ltx2-3-studio.hf.space').replace(/\\/$/, '');
+    this.baseUrl = (options.baseUrl || process.env.LTX23_STUDIO_URL || 'https://techfreakworm-ltx2-3-studio.hf.space').replace(/\/$/, '');
     this.token = options.token || creds.huggingface?.token || creds.huggingface?.apiKey ||
       process.env.HF_TOKEN || process.env.HUGGINGFACE_TOKEN || null;
     this.http = options.http || axios;
@@ -589,7 +589,7 @@ class LTX23StudioProvider extends VideoProvider {
         headers: { 'X-HF-Authorization': `Bearer ${this.token}`, Accept: 'text/event-stream' },
         responseType: 'text', timeout: 180000
       });
-      const events = String(response.data || '').split(/\\r?\\n\\r?\\n/);
+      const events = String(response.data || '').split(/\r?\n\r?\n/);
       const completed = events.find(event => /event: complete/.test(event));
       const failed = events.find(event => /event: error/.test(event));
       if (failed) throw new Error(failed.split('data:').slice(1).join('data:').trim() || 'LTX Studio generation failed.');
@@ -602,8 +602,8 @@ class LTX23StudioProvider extends VideoProvider {
       const filePath = typeof item === 'string' ? item : item?.url || item?.path;
       if (!filePath) throw new Error('LTX Studio completed without returning an MP4 file.');
       task.status = 'succeeded';
-      task.outputUrl = /^https?:\\/\\//i.test(filePath) ? filePath :
-        `${this.baseUrl}/gradio_api/file=${encodeURIComponent(String(filePath).replace(/^\\//, ''))}`;
+      task.outputUrl = /^https?:\/\//i.test(filePath) ? filePath :
+        `${this.baseUrl}/gradio_api/file=${encodeURIComponent(String(filePath).replace(/^\//, ''))}`;
       this.jobs.set(id, task);
       return { externalTaskId: id, status: 'succeeded', outputUrl: task.outputUrl, error: null, apiName: task.apiName };
     } catch (error) {
