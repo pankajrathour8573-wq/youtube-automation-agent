@@ -8,11 +8,13 @@ class AutonomousChannelOperator {
     this.resumeGenerationJob = options.resumeGenerationJob;
     this.waitForGenerationJob = options.waitForGenerationJob;
     this.notify = options.notify || (async () => null);
+    this.readiness = options.readiness || null;
     this.logger = new Logger('AutonomousOperator');
     this.activeRuns = new Map();
   }
 
   async start(strategy) {
+    if (this.readiness) await this.readiness.assertReady('Autonomous channel production');
     if (!strategy || strategy.status !== 'active') {
       const error = new Error('Save and activate a channel strategy before starting the autonomous operator');
       error.status = 409;
@@ -34,6 +36,7 @@ class AutonomousChannelOperator {
   }
 
   async resume(runId, strategy) {
+    if (this.readiness) await this.readiness.assertReady('Autonomous channel production');
     const run = await this.db.getOperatorRun(runId);
     if (!run) {
       const error = new Error('Operator run not found');
