@@ -83,3 +83,7 @@ Acceptance: user can operate the full workflow from Android browser and download
 3. Review the five-commit upstream delta and cherry-pick/merge only after compatibility checks.
 4. Implement the free-first and media-provenance safeguards before expanding generation features.
 5. Build a short end-to-end proof film, then scale duration only after output validation.
+
+
+## CI activation check
+Repository Actions were enabled by the owner on 2026-12-23. A fresh branch push is used to verify that the CI workflow starts; this note is not evidence that tests passed.
