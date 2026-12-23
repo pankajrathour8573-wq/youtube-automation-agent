@@ -36,7 +36,7 @@ class ProductionReadinessService {
     return {
       ...latest,
       stale: !Number.isFinite(completedAt) || age > STALE_AFTER_MS,
-      blockingFailures: latest.checks.filter(check => check.blocking && check.status === 'failed').map(check => check.id)
+      blockingFailures: (Array.isArray(latest.checks) ? latest.checks : []).filter(check => check.blocking && check.status === 'failed').map(check => check.id)
     };
   }
 
