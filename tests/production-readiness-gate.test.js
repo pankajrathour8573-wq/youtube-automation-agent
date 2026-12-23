@@ -83,3 +83,22 @@ test('failed readiness summary remains blocking even when check details are miss
     error => error.status === 409 && /failed readiness checks/i.test(error.message)
   );
 });
+
+test('MAX strict mode rejects slideshow as a substitute for generated video', async () => {
+  const previous = process.env.MAX_REQUIRE_FULL_MOTION_VIDEO;
+  process.env.MAX_REQUIRE_FULL_MOTION_VIDEO = 'true';
+  try {
+    const service = new ProductionReadinessService(
+      { getAllSettings: async () => ({ video_provider: 'slideshow' }) },
+      { credentials: {} },
+      { now: () => new Date(NOW) }
+    );
+    await assert.rejects(
+      service.probeVideoProvider('/tmp'),
+      /MAX requires genuine generated motion footage/i
+    );
+  } finally {
+    if (previous === undefined) delete process.env.MAX_REQUIRE_FULL_MOTION_VIDEO;
+    else process.env.MAX_REQUIRE_FULL_MOTION_VIDEO = previous;
+  }
+});
