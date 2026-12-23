@@ -19,8 +19,12 @@ class MediaGenerationService {
   async settings() {
     const stored = this.db?.getAllSettings ? await this.db.getAllSettings() : {};
     const provider = process.env.VIDEO_PROVIDER || stored.video_provider || 'slideshow';
-    const order = String(process.env.VIDEO_PROVIDER_ORDER || stored.video_provider_order || DEFAULT_PROVIDER_ORDER.join(','))
+    const configuredOrder = String(process.env.VIDEO_PROVIDER_ORDER || stored.video_provider_order || DEFAULT_PROVIDER_ORDER.join(','))
       .split(',').map(value => value.trim()).filter(Boolean);
+    // Prefer the public LTX ZeroGPU route when enabled; it needs no paid API key.
+    const order = String(process.env.LTX_ENABLED || 'true').toLowerCase() === 'false'
+      ? configuredOrder
+      : ['ltx_zerogpu', ...configuredOrder.filter(id => id !== 'ltx_zerogpu')];
     return {
       provider,
       order,
