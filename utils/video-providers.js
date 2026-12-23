@@ -4,7 +4,7 @@ const path = require('path');
 const axios = require('axios');
 const Replicate = require('replicate');
 
-const DEFAULT_PROVIDER_ORDER = ['ltx_zerogpu', 'seedance', 'minimax_h3', 'google_omni', 'kling', 'wan', 'slideshow'];
+const DEFAULT_PROVIDER_ORDER = ['seedance', 'minimax_h3', 'google_omni', 'kling', 'wan', 'slideshow'];
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, Number(value)));
 
@@ -432,7 +432,7 @@ class LTXZeroGPUProvider extends VideoProvider {
   }
 
   isAvailable() {
-    return String(process.env.LTX_ENABLED || 'true').toLowerCase() !== 'false' && Boolean(this.space);
+    return String(process.env.LTX_ENABLED || 'false').toLowerCase() !== 'false' && Boolean(this.space);
   }
 
   async createTask(input) {
