@@ -75,7 +75,7 @@ class MediaGenerationService {
     const settings = await this.settings();
     const routingRequest = {
       duration: settings.clipDuration,
-      firstFrame: visualAssets[0] || null,
+      firstFrame: process.env.LTX_ENABLED === 'false' ? (visualAssets[0] || null) : null,
       generateAudio: settings.generateAudio
     };
     const provider = this.registry.select(settings.provider, settings.order, routingRequest);
