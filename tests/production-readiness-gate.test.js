@@ -1,0 +1,61 @@
+'use strict';
+
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { ProductionReadinessService } = require('../utils/production-readiness-service');
+
+const NOW = new Date('2026-12-23T15:00:00.000Z');
+
+function serviceWith(latest) {
+  return new ProductionReadinessService(
+    { getLatestReadinessRun: async () => latest },
+    {},
+    { now: () => new Date(NOW) }
+  );
+}
+
+test('autonomous production is blocked until readiness has been verified', async () => {
+  const service = serviceWith(null);
+  await assert.rejects(
+    service.assertReady('Autonomous production'),
+    error => error.status === 409 && /run a production readiness check/i.test(error.message)
+  );
+});
+
+test('autonomous production is blocked when the readiness result is stale', async () => {
+  const service = serviceWith({
+    status: 'passed',
+    completed_at: '2026-12-21T14:59:59.000Z',
+    checks: []
+  });
+  await assert.rejects(
+    service.assertReady('Autonomous production'),
+    error => error.status === 409 && /older than 24 hours/i.test(error.message)
+  );
+});
+
+test('autonomous production is blocked by failed blocking checks even if summary status is inconsistent', async () => {
+  const service = serviceWith({
+    status: 'warning',
+    completed_at: NOW.toISOString(),
+    checks: [{ id: 'voice_narration', blocking: true, status: 'failed' }]
+  });
+  await assert.rejects(
+    service.assertReady('Autonomous production'),
+    error => error.status === 409 && /voice_narration/i.test(error.message)
+  );
+});
+
+test('fresh readiness with all blocking checks passed permits autonomous production', async () => {
+  const service = serviceWith({
+    status: 'warning',
+    completed_at: NOW.toISOString(),
+    checks: [
+      { id: 'text_provider', blocking: true, status: 'passed' },
+      { id: 'image_provider', blocking: false, status: 'skipped' }
+    ]
+  });
+  const result = await service.assertReady('Autonomous production');
+  assert.equal(result.status, 'warning');
+  assert.equal(result.stale, false);
+});
