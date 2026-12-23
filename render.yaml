@@ -13,6 +13,8 @@ services:
         generateValue: true
       - key: VIDEO_PROVIDER
         value: slideshow
+      - key: MAX_REQUIRE_FULL_MOTION_VIDEO
+        value: "true"
       - key: VIDEO_MOTION_EFFECT
         value: kenburns
       - key: GEMINI_API_KEY
