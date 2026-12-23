@@ -514,7 +514,7 @@ class LTX23StudioProvider extends VideoProvider {
     super('ltx23_studio', {
       model: 'LTX 2.3 Studio (Hugging Face ZeroGPU)',
       capabilities: {
-        minDuration: 1, maxDuration: 30, defaultResolution: '576p',
+        minDuration: 1, maxDuration: 6, defaultResolution: '576p',
         maxPromptLength: 4000, text: true, firstFrame: false,
         referenceImages: 0, nativeAudio: false, local: false
       }
