@@ -688,6 +688,10 @@ class AIVideoGenerator {
         }
       }
 
+      if (this.requireFullMotionVideo) {
+        throw new Error('MAX full-motion mode requires a persisted production and a configured video-generation provider. Local slideshow and stock-only fallback are not accepted as a finished cinematic film.');
+      }
+
       // Optional free stock B-roll video clips (Pexels / Pixabay) when configured
       const studioSettings = await this.getStudioMediaSettings();
       if (this.stockBRoll?.isAvailable() && studioSettings.stockBrollEnabled) {
