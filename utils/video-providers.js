@@ -454,7 +454,7 @@ class LTXZeroGPUProvider extends VideoProvider {
       ]
     };
     const response = await axios.post(`${base}/gradio_api/call/text_to_video`, body, {
-      headers: { 'Content-Type': 'application/json', ...(this.token ? { Authorization: `Bearer ${this.token}` } : {}) },
+      headers: { 'Content-Type': 'application/json', ...(this.token ? { 'X-HF-Authorization': `Bearer ${this.token}` } : {}) },
       timeout: 30000
     });
     const eventId = response.data?.event_id;
@@ -532,7 +532,7 @@ class LTX23StudioProvider extends VideoProvider {
   async apiInfo() {
     if (!this.apiInfoPromise) {
       this.apiInfoPromise = this.http.get(`${this.baseUrl}/gradio_api/info`, {
-        headers: { Authorization: `Bearer ${this.token}` }, timeout: 30000
+        headers: { 'X-HF-Authorization': `Bearer ${this.token}` }, timeout: 30000
       }).then(response => response.data).catch(error => {
         this.apiInfoPromise = null;
         throw new Error(`Unable to read LTX 2.3 Studio API schema: ${safeModelError(error)}`);
@@ -571,7 +571,7 @@ class LTX23StudioProvider extends VideoProvider {
       return defaultValue === undefined ? null : defaultValue;
     });
     const response = await this.http.post(`${this.baseUrl}/gradio_api/call${apiName}`, { data }, {
-      headers: { Authorization: `Bearer ${this.token}`, 'Content-Type': 'application/json' },
+      headers: { 'X-HF-Authorization': `Bearer ${this.token}`, 'Content-Type': 'application/json' },
       timeout: 30000
     });
     const eventId = response.data?.event_id;
@@ -586,7 +586,7 @@ class LTX23StudioProvider extends VideoProvider {
     if (!task.apiName) throw new Error('LTX Studio job metadata is missing; submit the generation request again.');
     try {
       const response = await this.http.get(`${this.baseUrl}/gradio_api/call${task.apiName}/${encodeURIComponent(id)}`, {
-        headers: { Authorization: `Bearer ${this.token}`, Accept: 'text/event-stream' },
+        headers: { 'X-HF-Authorization': `Bearer ${this.token}`, Accept: 'text/event-stream' },
         responseType: 'text', timeout: 180000
       });
       const events = String(response.data || '').split(/\\r?\\n\\r?\\n/);
@@ -674,6 +674,7 @@ module.exports = {
   GoogleOmniProvider,
   KlingProvider,
   WanProvider,
+  LTX23StudioProvider,
   LTXZeroGPUProvider,
   SlideshowProvider,
   safeModelError
