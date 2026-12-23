@@ -4,7 +4,7 @@ const path = require('path');
 const axios = require('axios');
 const Replicate = require('replicate');
 
-const DEFAULT_PROVIDER_ORDER = ['seedance', 'minimax_h3', 'google_omni', 'kling', 'wan', 'slideshow'];
+const DEFAULT_PROVIDER_ORDER = ['ltx_zerogpu', 'seedance', 'minimax_h3', 'google_omni', 'kling', 'wan', 'slideshow'];
 
 const clamp = (value, min, max) => Math.max(min, Math.min(max, Number(value)));
 
@@ -414,6 +414,86 @@ class WanProvider extends VideoProvider {
   }
 }
 
+
+class LTXZeroGPUProvider extends VideoProvider {
+  constructor(_credentials = {}, options = {}) {
+    super('ltx_zerogpu', {
+      model: options.model || process.env.LTX_MODEL || 'Lightricks/ltx-video-distilled',
+      capabilities: {
+        minDuration: 0.3, maxDuration: 8.5, defaultResolution: '704x512',
+        maxPromptLength: 4000, text: true, firstFrame: false,
+        referenceImages: 0, nativeAudio: false, local: false
+      }
+    });
+    this.space = options.space || process.env.LTX_SPACE_ID || 'Lightricks/ltx-video-distilled';
+    this.token = options.token || process.env.HF_TOKEN || process.env.HUGGINGFACE_TOKEN || null;
+    this.jobs = new Map();
+    this.clientPromise = null;
+  }
+
+  isAvailable() {
+    return String(process.env.LTX_ENABLED || 'true').toLowerCase() !== 'false' && Boolean(this.space);
+  }
+
+  async getClient() {
+    if (!this.clientPromise) {
+      this.clientPromise = (async () => {
+        const { Client } = await import('@gradio/client');
+        return Client.connect(this.space, this.token ? { hf_token: this.token } : {});
+      })();
+    }
+    return this.clientPromise;
+  }
+
+  async createTask(input) {
+    const request = this.normalizeRequest(input);
+    if (request.firstFrame || (request.referenceImages || []).length) {
+      throw new Error('LTX ZeroGPU provider currently supports text-to-video only.');
+    }
+    const client = await this.getClient();
+    const width = request.aspectRatio === '9:16' ? 512 : 704;
+    const height = request.aspectRatio === '9:16' ? 704 : 512;
+    const duration = clamp(request.duration || 2, 0.3, 8.5);
+    const args = [
+      request.prompt,
+      'worst quality, inconsistent motion, blurry, jittery, distorted',
+      null, null, height, width, 'text-to-video', duration, 9,
+      Number.isInteger(request.seed) ? request.seed : 42,
+      request.seed === undefined, 3.0, true
+    ];
+    const job = client.submit('/text_to_video', args);
+    const id = `ltx-${Date.now()}-${crypto.randomBytes(5).toString('hex')}`;
+    const state = { status: 'queued', outputUrl: null, error: null, result: null };
+    this.jobs.set(id, state);
+    Promise.resolve(job.result()).then(result => {
+      const file = Array.isArray(result) ? result[0] : result?.data?.[0] || result?.video || result;
+      const url = file?.url || file?.path || (typeof file === 'string' ? file : null);
+      if (!url) throw new Error('LTX completed but returned no video file.');
+      state.result = result;
+      state.outputUrl = url;
+      state.status = 'succeeded';
+    }).catch(error => {
+      state.status = 'failed';
+      state.error = safeModelError(error);
+    });
+    return { externalTaskId: id, status: 'queued', outputUrl: null, error: null };
+  }
+
+  async getTask(id) {
+    const task = this.jobs.get(id);
+    if (!task) return { externalTaskId: id, status: 'failed', outputUrl: null, error: 'LTX task was not found in this server session.' };
+    return { externalTaskId: id, status: task.status, outputUrl: task.outputUrl, error: task.error };
+  }
+
+  async downloadResult(task, outputPath) {
+    if (!task.outputUrl) throw new Error('LTX video is not ready for download.');
+    const response = await axios.get(task.outputUrl, { responseType: 'arraybuffer', timeout: 120000 });
+    await fs.mkdir(path.dirname(outputPath), { recursive: true });
+    await fs.writeFile(outputPath, Buffer.from(response.data));
+    return outputPath;
+  }
+}
+
 class SlideshowProvider extends VideoProvider {
   constructor() {
     super('slideshow', { model: 'local-ffmpeg', capabilities: { local: true, text: true, maxDuration: Infinity } });
@@ -430,6 +510,7 @@ class VideoProviderRegistry {
       ['google_omni', injected.google_omni || new GoogleOmniProvider(credentials, options.google_omni)],
       ['kling', injected.kling || new KlingProvider(credentials, options.kling)],
       ['wan', injected.wan || new WanProvider(credentials, options.wan)],
+      ['ltx_zerogpu', injected.ltx_zerogpu || new LTXZeroGPUProvider(credentials, options.ltx_zerogpu)],
       ['slideshow', injected.slideshow || new SlideshowProvider()]
     ]);
   }
@@ -459,6 +540,7 @@ module.exports = {
   GoogleOmniProvider,
   KlingProvider,
   WanProvider,
+  LTXZeroGPUProvider,
   SlideshowProvider,
   safeModelError
 };
