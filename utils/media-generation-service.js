@@ -18,7 +18,7 @@ class MediaGenerationService {
 
   async settings() {
     const stored = this.db?.getAllSettings ? await this.db.getAllSettings() : {};
-    const provider = process.env.VIDEO_PROVIDER || stored.video_provider || 'slideshow';
+    const provider = process.env.VIDEO_PROVIDER || stored.video_provider || ((process.env.HF_TOKEN || process.env.HUGGINGFACE_TOKEN) ? 'auto' : 'slideshow');
     const configuredOrder = String(process.env.VIDEO_PROVIDER_ORDER || stored.video_provider_order || DEFAULT_PROVIDER_ORDER.join(','))
       .split(',').map(value => value.trim()).filter(Boolean);
     // Prefer the public LTX ZeroGPU route when enabled; it needs no paid API key.
@@ -86,7 +86,7 @@ class MediaGenerationService {
 
     const normalized = provider.normalizeRequest(routingRequest);
     const effectiveSettings = { ...settings, clipDuration: normalized.duration };
-    const scenes = this.buildScenePlan(script, visualAssets, effectiveSettings).map(scene => ['ltx_zerogpu', 'ltx23_studio'].includes(provider.id) ? { ...scene, firstFrame: null } : scene);
+    const plannedScenes = this.buildScenePlan(script, visualAssets, effectiveSettings);\n    // The free LTX 2.3 Studio Space warns that free accounts should make one short clip per day.\n    // Avoid exhausting the user's daily ZeroGPU allowance by submitting a multi-scene batch.\n    const scenes = (provider.id === 'ltx23_studio' ? plannedScenes.slice(0, 1) : plannedScenes)\n      .map(scene => ['ltx_zerogpu', 'ltx23_studio'].includes(provider.id) ? { ...scene, firstFrame: null } : scene);
     const clips = [];
     for (const scene of scenes) {
       const outputPath = path.join(outputDir, `${productionId}_${provider.id}_${String(scene.index).padStart(2, '0')}.mp4`);
