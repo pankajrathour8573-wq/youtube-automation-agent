@@ -421,7 +421,7 @@ class LTXZeroGPUProvider extends VideoProvider {
       model: options.model || process.env.LTX_MODEL || 'Lightricks/ltx-video-distilled',
       capabilities: {
         minDuration: 0.3, maxDuration: 8.5, defaultResolution: '704x512',
-        maxPromptLength: 4000, text: true, firstFrame: false,
+        maxPromptLength: 4000, text: true, firstFrame: true,
         referenceImages: 0, nativeAudio: false, local: false
       }
     });
@@ -447,21 +447,23 @@ class LTXZeroGPUProvider extends VideoProvider {
 
   async createTask(input) {
     const request = this.normalizeRequest(input);
-    if (request.firstFrame || (request.referenceImages || []).length) {
-      throw new Error('LTX ZeroGPU provider currently supports text-to-video only.');
+    if ((request.referenceImages || []).length) {
+      throw new Error('LTX ZeroGPU provider does not support multiple reference images.');
     }
     const client = await this.getClient();
     const width = request.aspectRatio === '9:16' ? 512 : 704;
     const height = request.aspectRatio === '9:16' ? 704 : 512;
     const duration = clamp(request.duration || 2, 0.3, 8.5);
+    const { handle_file } = await import('@gradio/client');
+    const image = request.firstFrame ? handle_file(request.firstFrame) : null;
     const args = [
       request.prompt,
       'worst quality, inconsistent motion, blurry, jittery, distorted',
-      null, null, height, width, 'text-to-video', duration, 9,
+      image, null, height, width, image ? 'image-to-video' : 'text-to-video', duration, 9,
       Number.isInteger(request.seed) ? request.seed : 42,
       request.seed === undefined, 3.0, true
     ];
-    const job = client.submit('/text_to_video', args);
+    const job = client.submit(image ? '/image_to_video' : '/text_to_video', args);
     const id = `ltx-${Date.now()}-${crypto.randomBytes(5).toString('hex')}`;
     const state = { status: 'queued', outputUrl: null, error: null, result: null };
     this.jobs.set(id, state);
