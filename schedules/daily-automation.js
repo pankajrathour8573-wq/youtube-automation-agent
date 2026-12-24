@@ -238,6 +238,13 @@ class DailyAutomation {
   }
 
   async processPublishQueue() {
+    // Local Studio mode intentionally runs without YouTube OAuth. Do not treat
+    // an unavailable publishing agent as an automation failure.
+    if (!this.agents?.publishing || typeof this.agents.publishing.processPublishQueue !== 'function') {
+      this.logger.info('Skipping publish queue — YouTube publishing is not connected (Local Studio mode).');
+      return 0;
+    }
+
     try {
       const published = await this.agents.publishing.processPublishQueue();
       
