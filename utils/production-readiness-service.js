@@ -203,11 +203,13 @@ class ProductionReadinessService {
       }
       return { message: 'Local slideshow video generation is selected; no paid AI video provider is required.', details: { provider: 'slideshow' } };
     }
-    if (!includePaidVideo) {
+    // LTX 2.3 Studio is the configured free-first provider. Verify its real
+    // output even when the optional paid-provider probe toggle is off.
+    if (!includePaidVideo && configured.id !== 'ltx23_studio') {
       return {
         status: 'skipped',
-        message: `${configured.id} is configured; the paid live video probe was not requested.`,
-        remediation: 'Enable “Include paid video probe” on the next readiness run to verify the selected model.',
+        message: `${configured.id} is configured; the optional live video probe was not requested.`,
+        remediation: 'Enable “Include paid video probe” only when you intend to spend paid-provider credits.',
         details: { provider: configured.id, model: configured.model }
       };
     }
