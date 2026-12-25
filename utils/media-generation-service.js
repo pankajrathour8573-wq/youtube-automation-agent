@@ -35,12 +35,19 @@ class MediaGenerationService {
     const order = String(process.env.LTX_ENABLED || 'false').toLowerCase() === 'false'
       ? configuredOrder
       : ['ltx_zerogpu', ...configuredOrder.filter(id => id !== 'ltx_zerogpu')];
+    const configuredMode = process.env.VIDEO_GENERATION_MODE || stored.video_generation_mode || 'hybrid';
+    const mode = requireFullMotion && hasLtxStudioToken && configuredMode === 'slideshow' ? 'hybrid' : configuredMode;
+    const clipDuration = Math.max(3, Number(process.env.VIDEO_CLIP_DURATION || stored.video_clip_duration || 8));
+    const configuredMaxSeconds = Math.max(0, Number(process.env.VIDEO_MAX_GENERATED_SECONDS || stored.video_max_generated_seconds || 60));
+    const maxGeneratedSeconds = requireFullMotion && hasLtxStudioToken
+      ? Math.max(clipDuration, configuredMaxSeconds)
+      : configuredMaxSeconds;
     return {
       provider,
       order,
-      mode: process.env.VIDEO_GENERATION_MODE || stored.video_generation_mode || 'hybrid',
-      clipDuration: Math.max(3, Number(process.env.VIDEO_CLIP_DURATION || stored.video_clip_duration || 8)),
-      maxGeneratedSeconds: Math.max(0, Number(process.env.VIDEO_MAX_GENERATED_SECONDS || stored.video_max_generated_seconds || 60)),
+      mode,
+      clipDuration,
+      maxGeneratedSeconds,
       generateAudio: false,
       resolution: process.env.VIDEO_RESOLUTION || stored.video_resolution || '720p',
       aspectRatio: process.env.VIDEO_ASPECT_RATIO || stored.video_aspect_ratio || '16:9'
