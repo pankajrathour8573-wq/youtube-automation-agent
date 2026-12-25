@@ -656,7 +656,13 @@ class VideoProviderRegistry {
   select(requested = 'slideshow', order = DEFAULT_PROVIDER_ORDER, request = {}) {
     if (requested && requested !== 'auto') {
       const provider = this.get(requested);
-      return provider?.isAvailable() ? provider : this.get('slideshow');
+      if (!provider) throw new Error(`Requested video provider "${requested}" is not registered.`);
+      if (!provider.isAvailable()) {
+        // Never silently turn an explicitly requested AI video provider into a
+        // slideshow. The production gate must see the real provider failure.
+        throw new Error(`Requested video provider "${requested}" is unavailable; refusing simulated slideshow fallback.`);
+      }
+      return provider;
     }
     for (const id of order) {
       const provider = this.get(id);
