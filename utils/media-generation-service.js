@@ -18,9 +18,19 @@ class MediaGenerationService {
 
   async settings() {
     const stored = this.db?.getAllSettings ? await this.db.getAllSettings() : {};
-    const provider = process.env.VIDEO_PROVIDER || stored.video_provider || ((process.env.HF_TOKEN || process.env.HUGGINGFACE_TOKEN) ? 'auto' : 'slideshow');
+    const hasLtxStudioToken = Boolean(process.env.HF_TOKEN || process.env.HUGGINGFACE_TOKEN);
+    const requireFullMotion = String(process.env.MAX_REQUIRE_FULL_MOTION_VIDEO || 'false').toLowerCase() === 'true';
+    const configuredProvider = process.env.VIDEO_PROVIDER || stored.video_provider;
+    // In full-motion mode, never let a stale saved "slideshow" preference silently
+    // downgrade a configured free LTX 2.3 Studio deployment.
+    const provider = requireFullMotion && hasLtxStudioToken && (!configuredProvider || ['auto', 'slideshow'].includes(configuredProvider))
+      ? 'ltx23_studio'
+      : configuredProvider || (hasLtxStudioToken ? 'auto' : 'slideshow');
     const configuredOrder = String(process.env.VIDEO_PROVIDER_ORDER || stored.video_provider_order || DEFAULT_PROVIDER_ORDER.join(','))
       .split(',').map(value => value.trim()).filter(Boolean);
+    if (hasLtxStudioToken && requireFullMotion) {
+      configuredOrder.splice(0, configuredOrder.length, 'ltx23_studio', ...configuredOrder.filter(id => id !== 'ltx23_studio'));
+    }
     // Prefer the public LTX ZeroGPU route when enabled; it needs no paid API key.
     const order = String(process.env.LTX_ENABLED || 'false').toLowerCase() === 'false'
       ? configuredOrder
