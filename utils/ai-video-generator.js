@@ -269,7 +269,25 @@ class AIVideoGenerator {
     const providerFailures = [];
     for (const [index, candidate] of ordered.entries()) {
       try {
-        const generatedPath = await candidate.run(spokenText, outputPath);
+        // Retry transient provider outages (Gemini commonly returns 503 during
+        // demand spikes) before moving to the next configured provider.
+        let generatedPath;
+        const maxAttempts = 2;
+        for (let attempt = 1; attempt <= maxAttempts; attempt++) {
+          try {
+            generatedPath = await candidate.run(spokenText, outputPath);
+            break;
+          } catch (providerError) {
+            const status = Number(providerError?.status || providerError?.response?.status || 0);
+            const message = String(providerError?.message || '');
+            const transient = [408, 429, 500, 502, 503, 504].includes(status) ||
+              /UNAVAILABLE|RESOURCE_EXHAUSTED|high demand|temporar(?:y|ily)/i.test(message);
+            if (!transient || attempt === maxAttempts) throw providerError;
+            const delayMs = 1500 * attempt;
+            this.logger.warn(`${candidate.id} TTS transient failure (attempt ${attempt}/${maxAttempts}); retrying in ${delayMs}ms.`);
+            await new Promise(resolve => setTimeout(resolve, delayMs));
+          }
+        }
         const usable = await this.isUsableAudioFile(generatedPath);
         if (!usable) {
           throw new Error('Provider returned an empty or unusable audio file');
