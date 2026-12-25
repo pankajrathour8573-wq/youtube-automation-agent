@@ -3,7 +3,9 @@ FROM node:20-bookworm-slim
 ENV NODE_ENV=production \
     HOST=0.0.0.0 \
     PORT=3456 \
-    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright
+    PLAYWRIGHT_BROWSERS_PATH=/ms-playwright \
+    NODE_OPTIONS=--max-old-space-size=320 \
+    UV_THREADPOOL_SIZE=2
 
 WORKDIR /app
 
