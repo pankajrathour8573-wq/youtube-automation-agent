@@ -14,7 +14,7 @@ services:
       - key: VIDEO_PROVIDER
         value: auto
       - key: VIDEO_PROVIDER_ORDER
-        value: google_omni,seedance,minimax_h3,kling,wan
+        value: ltx23_studio,google_omni,seedance,minimax_h3,kling,wan
       - key: MAX_REQUIRE_FULL_MOTION_VIDEO
         value: "true"
       - key: VIDEO_MOTION_EFFECT
