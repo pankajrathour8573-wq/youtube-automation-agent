@@ -6,6 +6,10 @@ const { execFile } = require('child_process');
 const { promisify } = require('util');
 const axios = require('axios');
 const sharp = require('sharp');
+
+// Keep native image-processing memory bounded on small Render instances.
+sharp.concurrency(1);
+sharp.cache({ memory: 16, files: 8, items: 32 });
 const { Logger } = require('./logger');
 const { runFFmpeg, getMediaDuration, checkFFmpeg, ffmpegInstallHint } = require('./ffmpeg');
 const { MediaGenerationService } = require('./media-generation-service');
